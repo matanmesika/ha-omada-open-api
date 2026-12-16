@@ -37,6 +37,8 @@ from .const import (
     DEFAULT_AUTO_DISCOVERY_EXCLUDE_LOCAL_MACS,
     DEFAULT_AUTO_DISCOVERY_RETENTION_DAYS,
     DOMAIN,
+    client_link_rate_mbps,
+    client_wifi_mode,
 )
 from .coordinator import OmadaClientCoordinator, OmadaSiteCoordinator
 from .devices import (
@@ -583,6 +585,18 @@ class OmadaAutoClientTracker(BaseScannerEntity):
                     value = client.get(key)
                     if isinstance(value, (int, float)) and not isinstance(value, bool):
                         attrs[attr] = value
+                # Negotiated link rate (Kbit/s from the API, Mbit/s here) and
+                # the Wi-Fi standard of the association.
+                for key, attr in (
+                    ("tx_rate", "tx_rate_mbps"),
+                    ("rx_rate", "rx_rate_mbps"),
+                ):
+                    rate = client_link_rate_mbps(client.get(key))
+                    if rate is not None:
+                        attrs[attr] = rate
+                wifi_mode = client_wifi_mode(client.get("wifi_mode"))
+                if wifi_mode:
+                    attrs["wifi_mode"] = wifi_mode
         return attrs
 
 
