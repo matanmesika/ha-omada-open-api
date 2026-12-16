@@ -29,7 +29,6 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    CLIENT_WIFI_MODES,
     CONF_ENABLE_CLIENT_BANDWIDTH_SENSORS,
     CONF_ENABLE_CLIENT_SIGNAL_SENSORS,
     CONF_ENABLE_DEVICE_BANDWIDTH_SENSORS,
@@ -849,8 +848,6 @@ CLIENT_SENSORS: tuple[OmadaSensorEntityDescription, ...] = (
         key="wifi_mode",
         translation_key="wifi_mode",
         name="Wi-Fi Mode",
-        device_class=SensorDeviceClass.ENUM,
-        options=sorted(set(CLIENT_WIFI_MODES.values())),
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda client: client_wifi_mode(client.get("wifi_mode")),
         available_fn=lambda client: (
