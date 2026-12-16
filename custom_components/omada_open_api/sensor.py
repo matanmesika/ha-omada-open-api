@@ -29,6 +29,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CLIENT_WIFI_MODES,
     CONF_ENABLE_CLIENT_BANDWIDTH_SENSORS,
     CONF_ENABLE_CLIENT_SIGNAL_SENSORS,
     CONF_ENABLE_DEVICE_BANDWIDTH_SENSORS,
@@ -39,6 +40,8 @@ from .const import (
     CONF_ENABLE_VPN_SENSORS,
     DOMAIN,
     WAN_SPEED_MAP,
+    client_link_rate_mbps,
+    client_wifi_mode,
 )
 from .coordinator import (
     OmadaAppTrafficCoordinator,
@@ -117,6 +120,9 @@ _CLIENT_SIGNAL_SENSOR_KEYS: frozenset[str] = frozenset(
         "rssi",
         "snr",
         "signal_strength",
+        "tx_link_rate",
+        "rx_link_rate",
+        "wifi_mode",
     }
 )
 
@@ -805,6 +811,51 @@ CLIENT_SENSORS: tuple[OmadaSensorEntityDescription, ...] = (
         value_fn=lambda client: client.get("snr"),
         available_fn=lambda client: (
             client.get("wireless", False) and client.get("snr") is not None
+        ),
+    ),
+    # Negotiated PHY rate of the wireless link, not traffic (see rx/tx_activity).
+    # Omada txRate is the downlink (AP -> client), rxRate the uplink.
+    OmadaSensorEntityDescription(
+        key="tx_link_rate",
+        translation_key="tx_link_rate",
+        name="TX Link Rate",
+        device_class=SensorDeviceClass.DATA_RATE,
+        native_unit_of_measurement=UnitOfDataRate.MEGABITS_PER_SECOND,
+        suggested_display_precision=0,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda client: client_link_rate_mbps(client.get("tx_rate")),
+        available_fn=lambda client: (
+            client.get("wireless", False)
+            and client.get("active", False)
+            and client_link_rate_mbps(client.get("tx_rate")) is not None
+        ),
+    ),
+    OmadaSensorEntityDescription(
+        key="rx_link_rate",
+        translation_key="rx_link_rate",
+        name="RX Link Rate",
+        device_class=SensorDeviceClass.DATA_RATE,
+        native_unit_of_measurement=UnitOfDataRate.MEGABITS_PER_SECOND,
+        suggested_display_precision=0,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda client: client_link_rate_mbps(client.get("rx_rate")),
+        available_fn=lambda client: (
+            client.get("wireless", False)
+            and client.get("active", False)
+            and client_link_rate_mbps(client.get("rx_rate")) is not None
+        ),
+    ),
+    OmadaSensorEntityDescription(
+        key="wifi_mode",
+        translation_key="wifi_mode",
+        name="Wi-Fi Mode",
+        device_class=SensorDeviceClass.ENUM,
+        options=sorted(set(CLIENT_WIFI_MODES.values())),
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda client: client_wifi_mode(client.get("wifi_mode")),
+        available_fn=lambda client: (
+            client.get("wireless", False)
+            and client_wifi_mode(client.get("wifi_mode")) is not None
         ),
     ),
     OmadaSensorEntityDescription(
