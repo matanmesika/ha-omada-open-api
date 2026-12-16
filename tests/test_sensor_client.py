@@ -783,3 +783,82 @@ async def test_client_uptime_no_flip_flop_around_boundary(
         v2 = sensor.native_value
 
     assert v1 == v2
+
+
+# ---------------------------------------------------------------------------
+# Link rate and Wi-Fi mode sensors
+# ---------------------------------------------------------------------------
+
+
+async def test_link_rate_sensors_convert_kbps_to_mbps(hass: HomeAssistant) -> None:
+    """txRate/rxRate are Kbit/s in the Open API; the sensors report Mbit/s."""
+    clients = {WIRELESS_MAC: _processed_wireless()}
+    tx = _create_client_sensor(hass, WIRELESS_MAC, clients, "tx_link_rate")
+    rx = _create_client_sensor(hass, WIRELESS_MAC, clients, "rx_link_rate")
+    assert tx.available is True
+    assert tx.native_value == 433.0
+    assert tx.native_unit_of_measurement == "Mbit/s"
+    assert rx.available is True
+    assert rx.native_value == 866.0
+
+
+async def test_link_rate_sensors_unavailable_without_a_rate(
+    hass: HomeAssistant,
+) -> None:
+    """Wired, disconnected or rate-less clients never report a guessed 0."""
+    wired = _create_client_sensor(
+        hass, WIRED_MAC, {WIRED_MAC: _processed_wired()}, "tx_link_rate"
+    )
+    assert wired.available is False
+
+    inactive = _processed_wireless()
+    inactive["active"] = False
+    sensor = _create_client_sensor(
+        hass, WIRELESS_MAC, {WIRELESS_MAC: inactive}, "rx_link_rate"
+    )
+    assert sensor.available is False
+
+    for missing in (None, 0, True, "866000"):
+        data = _processed_wireless()
+        data["tx_rate"] = missing
+        sensor = _create_client_sensor(
+            hass, WIRELESS_MAC, {WIRELESS_MAC: data}, "tx_link_rate"
+        )
+        assert sensor.available is False, missing
+        assert sensor.native_value is None, missing
+
+
+async def test_wifi_mode_sensor_names_the_standard(hass: HomeAssistant) -> None:
+    """Omada wifiMode codes map to the 802.11 standard; unknown codes stay unset."""
+    expected = {
+        0: "802.11a",
+        1: "802.11b",
+        2: "802.11g",
+        3: "802.11n",
+        4: "802.11n",
+        5: "802.11ac",
+        6: "802.11ax",
+        7: "802.11ax",
+    }
+    for code, standard in expected.items():
+        data = _processed_wireless()
+        data["wifi_mode"] = code
+        sensor = _create_client_sensor(
+            hass, WIRELESS_MAC, {WIRELESS_MAC: data}, "wifi_mode"
+        )
+        assert sensor.available is True
+        assert sensor.native_value == standard
+
+    for unknown in (None, 99):
+        data = _processed_wireless()
+        data["wifi_mode"] = unknown
+        sensor = _create_client_sensor(
+            hass, WIRELESS_MAC, {WIRELESS_MAC: data}, "wifi_mode"
+        )
+        assert sensor.available is False
+        assert sensor.native_value is None
+
+    wired = _create_client_sensor(
+        hass, WIRED_MAC, {WIRED_MAC: _processed_wired()}, "wifi_mode"
+    )
+    assert wired.available is False
