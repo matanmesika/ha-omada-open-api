@@ -268,6 +268,9 @@ type's schema.
 | Sensor | `sensor.johns_iphone_signal_strength` | Signal quality (%) |
 | Sensor | `sensor.johns_iphone_rssi` | Signal strength (dBm) |
 | Sensor | `sensor.johns_iphone_snr` | Signal-to-noise ratio (dB) |
+| Sensor | `sensor.johns_iphone_tx_link_rate` | Negotiated downlink rate, AP to client (Mbit/s) |
+| Sensor | `sensor.johns_iphone_rx_link_rate` | Negotiated uplink rate, client to AP (Mbit/s) |
+| Sensor | `sensor.johns_iphone_wifi_mode` | Wi-Fi standard of the association (802.11a … 802.11ax), diagnostic |
 | Sensor | `sensor.johns_iphone_ssid` | Connected network |
 | Sensor | `sensor.johns_iphone_connected_to` | Connected AP / switch |
 | Sensor | `sensor.johns_iphone_downloaded` | Total downloaded (MB) |
@@ -437,8 +440,10 @@ extra API requests. Review the filters before enabling it on a large network.
   changing properties of that same device. Crossing SSIDs or sites updates
   the same tracker and keeps Home Assistant customizations.
 - **Wi-Fi signal reporting defaults to enabled.** The existing tracker gains
-  three optional attributes where actually reported by the controller:
-  `rssi_dbm` (dBm), `snr_db` (dB), and `signal_strength_percent` (%).
+  optional attributes where actually reported by the controller:
+  `rssi_dbm` (dBm), `snr_db` (dB), `signal_strength_percent` (%),
+  `tx_rate_mbps` / `rx_rate_mbps` (negotiated link rate, Mbit/s) and
+  `wifi_mode` (for example `802.11ax`).
   These are **not additional entities**, do not trigger per-client polling,
   and remain absent for missing measurements or wired clients. Turn them off
   under Device Tracker Settings without disabling presence discovery.
@@ -555,7 +560,7 @@ from being created.
 | Parameter | Description |
 |---|---|
 | **Bandwidth sensors** | Downloaded/uploaded totals and RX/TX activity rates |
-| **Signal sensors** | Signal strength, RSSI, and SNR |
+| **Signal sensors** | Signal strength, RSSI, SNR, TX/RX link rate, and Wi-Fi mode |
 | **Network access switch** | Client block/unblock control |
 | **Reconnect button** | Wireless-client reconnect action |
 
