@@ -7,6 +7,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ### Added
 
+- Wireless clients report their negotiated link rate and Wi-Fi standard. The
+  controller already sends `txRate` / `rxRate` (Kbit/s) and `wifiMode` in the
+  client list; they were parsed but never shown. Selected clients get *TX link
+  rate* and *RX link rate* sensors (Mbit/s) and a diagnostic *Wi-Fi mode* sensor
+  (`802.11a` … `802.11ax`), under the *Signal sensors* option. Auto-discovered
+  trackers get `tx_rate_mbps`, `rx_rate_mbps` and `wifi_mode` attributes, under
+  the *Wi-Fi signal attributes* option. No additional controller requests; a
+  missing or zero rate, an unknown mode or a wired client leaves them unset.
 - Per-band sensors for the actual channel, channel width and TX power (dBm) of
   each access point radio, disabled by default and controlled by the *Radio
   utilization sensors* option; no additional controller requests
