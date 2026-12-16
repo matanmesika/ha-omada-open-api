@@ -166,6 +166,15 @@
             "snr": {
                 "default": "mdi:signal"
             },
+            "tx_link_rate": {
+                "default": "mdi:wifi-arrow-down"
+            },
+            "rx_link_rate": {
+                "default": "mdi:wifi-arrow-up"
+            },
+            "wifi_mode": {
+                "default": "mdi:wifi-cog"
+            },
             "client_uptime": {
                 "default": "mdi:clock-outline"
             },
