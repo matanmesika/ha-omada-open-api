@@ -448,6 +448,9 @@ async def test_client_signal_sensors_skipped_when_disabled(
                     "rssi": -60,
                     "snr": 30,
                     "signalLevel": 80,
+                    "txRate": 866_000,
+                    "rxRate": 433_000,
+                    "wifiMode": 6,
                 }
             ],
             "totalRows": 1,
@@ -460,7 +463,14 @@ async def test_client_signal_sensors_skipped_when_disabled(
         await hass.async_block_till_done()
 
     reg = er.async_get(hass)
-    for key in ("rssi", "snr", "signal_strength"):
+    for key in (
+        "rssi",
+        "snr",
+        "signal_strength",
+        "tx_link_rate",
+        "rx_link_rate",
+        "wifi_mode",
+    ):
         assert reg.async_get_entity_id("sensor", DOMAIN, f"{client_mac}_{key}") is None
     # Bandwidth sensors are governed by their own option and stay.
     assert (
