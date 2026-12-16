@@ -798,3 +798,34 @@ async def test_auto_tracker_exposes_mac_ip_and_host_name(hass: HomeAssistant) ->
     offline = tracker.extra_state_attributes
     assert offline["mac"] == "11:22:33:44:55:aa"
     assert "ip" not in offline
+
+
+async def test_link_rate_and_wifi_mode_are_signal_attributes(
+    hass: HomeAssistant,
+) -> None:
+    """Link rate (Mbit/s) and Wi-Fi mode follow the signal attribute toggle."""
+    phone = _client(MAC_A, "Phone", "Home")
+    phone.update({"tx_rate": 1_201_000, "rx_rate": 864_000, "wifi_mode": 6})
+    site = _site(hass, "home", [phone])
+    attrs = OmadaAutoClientTracker([site], MAC_A, {}).extra_state_attributes
+    assert attrs["tx_rate_mbps"] == 1201.0
+    assert attrs["rx_rate_mbps"] == 864.0
+    assert attrs["wifi_mode"] == "802.11ax"
+
+    off = OmadaAutoClientTracker(
+        [site], MAC_A, {}, signal_attributes=False
+    ).extra_state_attributes
+    for key in ("tx_rate_mbps", "rx_rate_mbps", "wifi_mode"):
+        assert key not in off
+
+    phone.update({"tx_rate": 0, "rx_rate": None, "wifi_mode": 42})
+    attrs = OmadaAutoClientTracker([site], MAC_A, {}).extra_state_attributes
+    for key in ("tx_rate_mbps", "rx_rate_mbps", "wifi_mode"):
+        assert key not in attrs
+
+    wired = _client(MAC_A, "Printer", None)
+    wired.update({"tx_rate": 1_000_000, "rx_rate": 1_000_000, "wifi_mode": 6})
+    site.data["all_clients"] = [wired]
+    attrs = OmadaAutoClientTracker([site], MAC_A, {}).extra_state_attributes
+    for key in ("tx_rate_mbps", "rx_rate_mbps", "wifi_mode"):
+        assert key not in attrs
