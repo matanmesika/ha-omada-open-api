@@ -139,6 +139,38 @@ AP_ACTIVITY_HOLD_POLLS = 3
 AP_ACTIVITY_HOLD_MIN_SECONDS = 300
 
 # Omada client radioId to the frequency band it uses.
+# Omada ``wifiMode`` codes (Open API ClientInfo): 0 11a, 1 11b, 2 11g, 3 11na,
+# 4 11ng, 5 11ac, 6 11axa, 7 11axg. The 2.4/5 GHz variants share a standard.
+CLIENT_WIFI_MODES: dict[int, str] = {
+    0: "802.11a",
+    1: "802.11b",
+    2: "802.11g",
+    3: "802.11n",
+    4: "802.11n",
+    5: "802.11ac",
+    6: "802.11ax",
+    7: "802.11ax",
+}
+
+
+def client_wifi_mode(value: object) -> str | None:
+    """Return the 802.11 standard for an Omada ``wifiMode`` code, if known."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return CLIENT_WIFI_MODES.get(value)
+
+
+def client_link_rate_mbps(value: object) -> float | None:
+    """Convert an Omada client negotiation rate (Kbit/s) to Mbit/s.
+
+    ``txRate`` / ``rxRate`` are only meaningful for an associated wireless
+    client; a missing value or 0 means the controller reported no rate.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        return None
+    return round(value / 1000, 1)
+
+
 CLIENT_RADIO_BANDS: dict[int, str] = {
     0: "2.4 GHz",
     1: "5 GHz",
