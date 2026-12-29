@@ -1,8 +1,9 @@
-"""SSID password sensors (opt-in).
+"""SSID password sensors and QR images (opt-in).
 
-A timestamp sensor per SSID lets automations detect a name or key change. The
-key never appears in entity states or attributes, so state-triggered traces
-cannot persist it. The site coordinator reads keys from the SSID detail
+A timestamp sensor per SSID lets automations detect a name or key change. A
+separate image entity renders the Wi-Fi QR code on demand. The key and QR
+payload never appear in entity states or attributes, so state-triggered traces
+cannot persist them. The site coordinator reads keys from the SSID detail
 endpoint; see OmadaSiteCoordinator._maybe_refresh_ssid_passwords.
 
 The key is held in memory only (ADR-0008). A private store keeps per sensor only
@@ -35,12 +36,36 @@ if TYPE_CHECKING:
 
     from .types import OmadaConfigEntry
 
+_QR_SPECIAL = ("\\", ";", ",", ":", '"')
+
 _STORE_VERSION = 1
 _STORE_SAVE_DELAY = 10
 # PBKDF2 rounds for the fingerprint: slow enough that a copied store does not
 # make guessing a weak key cheap, computed in the executor and only when the
 # name or key changes.
 FINGERPRINT_ROUNDS = 100_000
+
+
+def wifi_qr(ssid: str, password: str | None, hidden: bool = False) -> str:
+    r"""Return the Wi-Fi QR payload (``WIFI:T:WPA;S:<ssid>;P:<key>;;``).
+
+    Format from the ZXing "Wi-Fi network config" barcode content spec, which
+    phone cameras read: ``\\ ; , : "`` are escaped with a backslash, an open
+    network uses ``T:nopass`` and a hidden one adds ``H:true``.
+    """
+
+    def esc(value: str) -> str:
+        for char in _QR_SPECIAL:
+            value = value.replace(char, "\\" + char)
+        return value
+
+    if password:
+        payload = f"WIFI:T:WPA;S:{esc(ssid)};P:{esc(password)};"
+    else:
+        payload = f"WIFI:T:nopass;S:{esc(ssid)};"
+    if hidden:
+        payload += "H:true;"
+    return payload + ";"
 
 
 def password_fingerprint(salt: bytes, ssid: str | None, password: str | None) -> str:
