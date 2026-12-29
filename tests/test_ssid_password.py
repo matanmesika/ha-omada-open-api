@@ -4,6 +4,9 @@ Payload shape of ``GET .../wlans/{wlanId}/ssids/{ssidId}`` (Omada Open API
 "Get SSID detail"), confirmed on a live controller with EAP670 APs: the key is
 ``result.pskSetting.securityKey``; ``security`` 3 is WPA-Personal and 0 is
 open. The SSID list endpoint carries no key.
+QR payload format: ZXing "Barcode Contents", Wi-Fi network config
+(``WIFI:T:WPA;S:<ssid>;P:<password>;;``, ``\\ ; , : "`` escaped, ``H:true``
+for a hidden network, ``T:nopass`` for an open one).
 """
 
 from __future__ import annotations
@@ -31,6 +34,11 @@ from custom_components.omada_open_api.const import (
     DOMAIN,
 )
 from custom_components.omada_open_api.coordinator import OmadaSiteCoordinator
+from custom_components.omada_open_api.image import (
+    OmadaSsidQrImage,
+    async_setup_entry as async_setup_image_entry,
+    wifi_qr_payload,
+)
 from custom_components.omada_open_api.ssid_password import (
     FINGERPRINT_ROUNDS,
     OmadaSsidPasswordSensor,
@@ -38,6 +46,7 @@ from custom_components.omada_open_api.ssid_password import (
     async_remove_change_store,
     password_fingerprint,
     setup_ssid_password_sensors,
+    wifi_qr,
 )
 
 from .conftest import TEST_SITE_ID, TEST_SITE_NAME
@@ -242,6 +251,124 @@ async def test_failure_is_logged_once_and_recovery_reported(
     )
 
 
+# --- QR payload ------------------------------------------------------------
+
+
+def test_qr_image_payload_rejects_enterprise_networks() -> None:
+    """Only open and personal PSK networks have supported Wi-Fi QR payloads."""
+    assert wifi_qr_payload({"ssid": "Open", "security": 0, "password": None}) == (
+        "WIFI:T:nopass;S:Open;;"
+    )
+    assert (
+        wifi_qr_payload({"ssid": "Home", "security": 3, "password": "guestpass"})
+        == "WIFI:T:WPA;S:Home;P:guestpass;;"
+    )
+    assert (
+        wifi_qr_payload({"ssid": "Enterprise", "security": 2, "password": None}) is None
+    )
+    assert (
+        wifi_qr_payload({"ssid": "Broken PSK", "security": 3, "password": None}) is None
+    )
+
+
+async def test_qr_image_is_private_png_entity(hass: HomeAssistant) -> None:
+    """The QR is image content, not secret-bearing entity state."""
+    coordinator = _site_coordinator(hass, {"ssid_guest": _entry({})})
+    image = OmadaSsidQrImage(coordinator, "ssid_guest")
+
+    assert image.available is True
+    assert image.unique_id.endswith("_wifi_qr")
+    assert image.content_type == "image/png"
+    png = image.image()
+    assert isinstance(png, bytes)
+    assert png.startswith(bytes.fromhex("89504e470d0a1a0a"))
+    assert "guestpass" not in str(image.state_attributes)
+
+
+async def test_qr_image_setup_adds_each_ssid_once(hass: HomeAssistant) -> None:
+    """The image platform adds current SSIDs and later additions once."""
+    coordinator = _site_coordinator(hass, {"ssid_guest": _entry({})})
+    entry = MagicMock()
+    entry.options = {CONF_ENABLE_SSID_PASSWORD_SENSORS: True}
+    entry.runtime_data.coordinators = {"site": coordinator}
+    entry.async_on_unload = MagicMock()
+    entry.async_on_unload.return_value = None
+    add = MagicMock()
+
+    await async_setup_image_entry(hass, entry, add)
+    assert add.call_count == 1
+    assert add.call_args.args[0][0]._ssid_id == "ssid_guest"
+    entry.async_on_unload.assert_called_once()
+    listener = coordinator.async_add_listener.call_args.args[0]
+
+    coordinator.data = {
+        "ssid_passwords": {
+            "ssid_guest": _entry({}),
+            "ssid_main": _entry({"ssid": "Home"}),
+        }
+    }
+    listener()
+    listener()
+    assert add.call_count == 2
+    assert [entity._ssid_id for entity in add.call_args.args[0]] == ["ssid_main"]
+
+
+async def test_qr_image_setup_skips_when_disabled(hass: HomeAssistant) -> None:
+    """The disabled option creates no image entities or listeners."""
+    coordinator = _site_coordinator(hass, {"ssid_guest": _entry({})})
+    entry = MagicMock()
+    entry.options = {}
+    entry.runtime_data.coordinators = {"site": coordinator}
+    add = MagicMock()
+
+    await async_setup_image_entry(hass, entry, add)
+    add.assert_not_called()
+    coordinator.async_add_listener.assert_not_called()
+
+
+async def test_qr_image_updates_cache_and_unsubscribes(hass: HomeAssistant) -> None:
+    """Coordinator updates refresh image timestamps and removal cleans up."""
+    coordinator = _site_coordinator(hass, {"ssid_guest": _entry({})})
+    unsubscribe = MagicMock()
+    coordinator.async_add_listener.return_value = unsubscribe
+    image = OmadaSsidQrImage(coordinator, "ssid_guest")
+    image.hass = hass
+    image.entity_id = "image.home_guest_wifi_qr"
+    image.async_write_ha_state = MagicMock()  # type: ignore[method-assign]
+
+    await image.async_added_to_hass()
+    first = image.image_last_updated
+    image._cached_image = b"cached"
+    image._handle_coordinator_update()
+    assert image._cached_image is None
+    assert image.image_last_updated >= first
+    image.async_write_ha_state.assert_called_once()  # type: ignore[attr-defined]
+
+    await image.async_will_remove_from_hass()
+    unsubscribe.assert_called_once()
+
+
+def test_qr_image_unavailable_without_supported_data(hass: HomeAssistant) -> None:
+    """Unsupported/missing security details do not yield an image."""
+    coordinator = _site_coordinator(hass, {"ssid_guest": {"ssid": "Home"}})
+    image = OmadaSsidQrImage(coordinator, "ssid_guest")
+    assert image.available is False
+    assert image.image() is None
+    coordinator.last_update_success = False
+    coordinator.data = {"ssid_passwords": {"ssid_guest": _entry({})}}
+    assert image.available is False
+
+
+def test_wifi_qr_formats() -> None:
+    """Special characters are escaped; open and hidden networks are marked."""
+    assert wifi_qr("Home", "pass") == "WIFI:T:WPA;S:Home;P:pass;;"
+    assert (
+        wifi_qr("My;Net", 'p:a,s"s\\') == 'WIFI:T:WPA;S:My\\;Net;P:p\\:a\\,s\\"s\\\\;;'
+    )
+    assert wifi_qr("Open", None) == "WIFI:T:nopass;S:Open;;"
+    assert wifi_qr("Hid", "pw", hidden=True) == "WIFI:T:WPA;S:Hid;P:pw;H:true;;"
+
+
 # --- fingerprint and store ------------------------------------------------
 
 SALT = bytes.fromhex("00112233445566778899aabbccddeeff")
@@ -441,6 +568,7 @@ async def test_sensor_metadata_and_attributes(hass: HomeAssistant) -> None:
     }
     assert "guestpass" not in str(sensor.extra_state_attributes)
     assert "password" not in sensor.extra_state_attributes
+    assert "wifi_qr" not in sensor.extra_state_attributes
 
 
 def test_sensor_is_not_a_restore_entity() -> None:
